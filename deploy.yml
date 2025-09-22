@@ -1,0 +1,50 @@
+name: Docker Deploy Spring Boot
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Set up JDK
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build Jar
+        run: mvn clean package -DskipTests
+
+      - name: Build Docker Image
+        run: docker build -t UsersAndServices:latest .
+
+      - name: Save Docker Image
+        run: docker save UsersAndServices:latest > UsersAndServices.tar
+
+      - name: Copy Docker Image to Server
+        uses: appleboy/scp-action@v0.1.5
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          source: UsersAndServices.tar
+          target: /home/siyamaksan/
+
+      - name: Deploy on Server
+        uses: appleboy/ssh-action@v0.1.6
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            docker load -i /home/siyamaksan/UsersAndServices.tar
+            docker stop UsersAndServices || true
+            docker rm UsersAndServices || true
+            docker run -d --name UsersAndServices -p 8080:8080 UsersAndServices:latest
